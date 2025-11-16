@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Image,
+  Modal,
+  Alert,
 } from "react-native";
 import { Link, router } from "expo-router";
 import { getMechanics, logout } from "../../lib/firebase";
@@ -19,12 +21,14 @@ import {
   faStar,
   faMapMarkerAlt,
   faPhone,
-  faClock
+  faClock,
+  faTimes,
+  faCheckCircle,
+  faWrench
 } from "@fortawesome/free-solid-svg-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from 'expo-status-bar';
 import { useGlobalContext } from '../../context/GlobalProvider';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const HomeScreen = () => {
   const { user } = useGlobalContext();
@@ -32,6 +36,8 @@ const HomeScreen = () => {
   const [mechanics, setMechanics] = useState([]);
   const [originalMechanics, setOriginalMechanics] = useState([]);
   const [activeCategory, setActiveCategory] = useState("All");
+  const [selectedMechanic, setSelectedMechanic] = useState(null);
+  const [modalVisible, setModalVisible] = useState(false);
 
   useEffect(() => {
     fetchMechanics();
@@ -39,21 +45,66 @@ const HomeScreen = () => {
 
   const fetchMechanics = async () => {
     try {
+      setLoading(true);
+      console.log('Fetching mechanics for home screen...');
       const data = await getMechanics();
+      console.log('Fetched mechanics:', data.length);
       setMechanics(data);
       setOriginalMechanics(data);
     } catch (error) {
       console.log("Fetch error:", error);
+      Alert.alert('Error', 'Failed to load mechanics');
     } finally {
       setLoading(false);
     }
   };
 
   const handleSearch = (text) => {
+    if (!text.trim()) {
+      setMechanics(originalMechanics);
+      return;
+    }
+    
     const results = originalMechanics.filter((m) =>
-      m.mechanicname.toLowerCase().includes(text.toLowerCase())
+      m.mechanicname?.toLowerCase().includes(text.toLowerCase()) ||
+      m.specialization?.toLowerCase().includes(text.toLowerCase())
     );
     setMechanics(results);
+  };
+
+  const filterByCategory = (category) => {
+    setActiveCategory(category);
+    
+    if (category === "All") {
+      setMechanics(originalMechanics);
+      return;
+    }
+    
+    const results = originalMechanics.filter((m) =>
+      m.specialization?.toLowerCase().includes(category.toLowerCase())
+    );
+    setMechanics(results);
+  };
+
+  const handleMechanicPress = (mechanic) => {
+    setSelectedMechanic(mechanic);
+    setModalVisible(true);
+  };
+
+  const handleBooking = () => {
+    if (!selectedMechanic) return;
+    
+    // Navigate to booking screen with mechanic data
+    router.push({
+      pathname: '/booking',
+      params: {
+        mechanicId: selectedMechanic.$id,
+        mechanicName: selectedMechanic.mechanicname,
+        mechanicEmail: selectedMechanic.mechanic_email,
+        specialization: selectedMechanic.specialization,
+      }
+    });
+    setModalVisible(false);
   };
 
   const getGreeting = () => {
@@ -66,7 +117,7 @@ const HomeScreen = () => {
   if (loading) {
     return (
       <View className="flex-1 justify-center items-center bg-white">
-        <ActivityIndicator size="large" color="#FF6B35" />
+        <ActivityIndicator size="large" color="#3b82f6" />
         <Text className="mt-4 text-gray-600 text-base">Loading mechanics...</Text>
       </View>
     );
@@ -87,6 +138,7 @@ const HomeScreen = () => {
                   <Image 
                     source={{ uri: user.avatar }} 
                     className="w-full h-full"
+                    resizeMode="cover"
                   />
                 ) : (
                   <FontAwesomeIcon icon={faUser} size={26} color="#FFF" />
@@ -95,7 +147,14 @@ const HomeScreen = () => {
             </Link>
 
             <TouchableOpacity
-              onPress={() => router.replace("/sign-in")}
+              onPress={async () => {
+                try {
+                  await logout();
+                  router.replace("/sign-in");
+                } catch (error) {
+                  Alert.alert('Error', 'Failed to logout');
+                }
+              }}
               className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur justify-center items-center border border-white/30"
             >
               <FontAwesomeIcon icon={faSignOutAlt} size={20} color="#FFF" />
@@ -147,14 +206,14 @@ const HomeScreen = () => {
             {[
               { name: "All", icon: "🔧" },
               { name: "Engine", icon: "⚙️" },
-              { name: "Brakes", icon: "🛑" },
-              { name: "Tires", icon: "🛞" },
+              { name: "Brake", icon: "🛑" },
+              { name: "Tire", icon: "🛞" },
               { name: "Electric", icon: "⚡" },
               { name: "Body", icon: "🎨" },
             ].map((cat, index) => (
               <TouchableOpacity
                 key={index}
-                onPress={() => setActiveCategory(cat.name)}
+                onPress={() => filterByCategory(cat.name)}
                 className={`mr-3 px-5 py-3 rounded-2xl ${
                   activeCategory === cat.name
                     ? "bg-slate-900"
@@ -176,7 +235,7 @@ const HomeScreen = () => {
           </ScrollView>
         </View>
 
-                  {/* Special Offer Banner */}
+        {/* Special Offer Banner */}
         <View className="px-5 mt-8">
           <View style={{ backgroundColor: '#f97316' }} className="rounded-3xl p-6 shadow-xl overflow-hidden">
             <View className="flex-row items-center justify-between">
@@ -233,70 +292,214 @@ const HomeScreen = () => {
           </ScrollView>
         </View>
 
-        {/* Top Mechanics */}
+        {/* Top Mechanics - REAL DATA */}
         <View className="mt-8 px-5 mb-24">
           <View className="flex-row items-center justify-between mb-4">
-            <Text className="text-xl font-bold text-gray-900">Top Mechanics</Text>
-            <TouchableOpacity>
-              <Text className="text-slate-900 font-semibold">View All</Text>
+            <Text className="text-xl font-bold text-gray-900">
+              {activeCategory === "All" ? "All Mechanics" : `${activeCategory} Mechanics`}
+            </Text>
+            <TouchableOpacity onPress={() => router.push('/map')}>
+              <Text className="text-slate-900 font-semibold">View on Map</Text>
             </TouchableOpacity>
           </View>
 
-          {mechanics.map((m, index) => (
-            <TouchableOpacity
-              key={index}
-              className="bg-white rounded-3xl p-5 mb-4 shadow-sm border border-gray-100"
-            >
-              <View className="flex-row">
-                {/* Mechanic Image */}
-                <View className="mr-4">
-                  <Image
-                    source={images.mecha}
-                    className="w-20 h-20 rounded-2xl"
-                    resizeMode="cover"
-                  />
-                  <View className="absolute -top-2 -right-2 bg-green-500 w-6 h-6 rounded-full border-2 border-white" />
-                </View>
+          {mechanics.length > 0 ? (
+            mechanics.map((m, index) => (
+              <TouchableOpacity
+                key={m.$id || index}
+                className="bg-white rounded-3xl p-5 mb-4 shadow-sm border border-gray-100"
+                onPress={() => handleMechanicPress(m)}
+              >
+                <View className="flex-row">
+                  {/* Mechanic Image */}
+                  <View className="mr-4">
+                    {m.image ? (
+                      <Image
+                        source={{ uri: m.image }}
+                        className="w-20 h-20 rounded-2xl"
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View className="w-20 h-20 rounded-2xl bg-blue-500 items-center justify-center">
+                        <FontAwesomeIcon icon={faWrench} size={30} color="white" />
+                      </View>
+                    )}
+                    <View className="absolute -top-2 -right-2 bg-green-500 w-6 h-6 rounded-full border-2 border-white" />
+                  </View>
 
-                {/* Info */}
-                <View className="flex-1">
-                  <View className="flex-row items-center justify-between mb-2">
-                    <Text className="text-lg font-bold text-gray-900 flex-1">
-                      {m.mechanicname}
+                  {/* Info */}
+                  <View className="flex-1">
+                    <View className="flex-row items-center justify-between mb-2">
+                      <Text className="text-lg font-bold text-gray-900 flex-1" numberOfLines={1}>
+                        {m.mechanicname}
+                      </Text>
+                      <View className="bg-amber-50 px-3 py-1 rounded-full flex-row items-center">
+                        <FontAwesomeIcon icon={faStar} size={12} color="#F59E0B" />
+                        <Text className="text-amber-600 font-bold text-sm ml-1">
+                          {m.rating || '4.8'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text className="text-gray-500 text-sm mb-3" numberOfLines={1}>
+                      {m.specialization || "General Repair & Maintenance"}
                     </Text>
-                    <View className="bg-amber-50 px-3 py-1 rounded-full flex-row items-center">
-                      <FontAwesomeIcon icon={faStar} size={12} color="#F59E0B" />
-                      <Text className="text-amber-600 font-bold text-sm ml-1">4.8</Text>
-                    </View>
-                  </View>
 
-                  <Text className="text-gray-500 text-sm mb-3">
-                    {m.serviceType || "General Repair & Maintenance"}
-                  </Text>
-
-                  <View className="flex-row items-center gap-4">
-                    <View className="flex-row items-center">
-                      <FontAwesomeIcon icon={faMapMarkerAlt} size={12} color="#64748b" />
-                      <Text className="text-gray-600 text-xs ml-1 font-medium">2.5 km</Text>
+                    <View className="flex-row items-center gap-4">
+                      <View className="flex-row items-center">
+                        <FontAwesomeIcon icon={faMapMarkerAlt} size={12} color="#64748b" />
+                        <Text className="text-gray-600 text-xs ml-1 font-medium">2.5 km</Text>
+                      </View>
+                      <View className="flex-row items-center">
+                        <FontAwesomeIcon icon={faClock} size={12} color="#64748b" />
+                        <Text className="text-gray-600 text-xs ml-1 font-medium">Available</Text>
+                      </View>
+                      <TouchableOpacity 
+                        className="ml-auto bg-slate-900 px-4 py-2 rounded-xl"
+                        onPress={() => handleMechanicPress(m)}
+                      >
+                        <Text className="text-white font-semibold text-xs">Book</Text>
+                      </TouchableOpacity>
                     </View>
-                    <View className="flex-row items-center">
-                      <FontAwesomeIcon icon={faClock} size={12} color="#64748b" />
-                      <Text className="text-gray-600 text-xs ml-1 font-medium">Open Now</Text>
-                    </View>
-                    <TouchableOpacity className="ml-auto bg-slate-900 px-4 py-2 rounded-xl">
-                      <Text className="text-white font-semibold text-xs">Book</Text>
-                    </TouchableOpacity>
                   </View>
                 </View>
+              </TouchableOpacity>
+            ))
+          ) : (
+            <View className="items-center py-20">
+              <View className="bg-gray-100 w-24 h-24 rounded-full items-center justify-center mb-4">
+                <FontAwesomeIcon icon={faWrench} size={40} color="#9ca3af" />
               </View>
-            </TouchableOpacity>
-          ))}
+              <Text className="text-xl font-bold text-gray-900 mb-2">No Mechanics Found</Text>
+              <Text className="text-center text-gray-500 px-8 mb-4">
+                {activeCategory === "All" 
+                  ? "No mechanics are registered yet. Be the first to register!"
+                  : `No mechanics found for "${activeCategory}". Try another category.`}
+              </Text>
+              <TouchableOpacity 
+                className="bg-blue-500 px-6 py-3 rounded-xl"
+                onPress={() => router.push('/registration')}
+              >
+                <Text className="text-white font-semibold">Register as Mechanic</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </ScrollView>
 
+      {/* Mechanic Detail Modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View className="flex-1 bg-black/70 justify-end">
+          <View className="bg-white rounded-t-3xl max-h-[85%]">
+            {selectedMechanic && (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {/* Header */}
+                <View className="relative">
+                  {selectedMechanic.image ? (
+                    <Image 
+                      source={{ uri: selectedMechanic.image }} 
+                      className="w-full h-64"
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View className="w-full h-64 bg-gradient-to-br from-blue-500 to-indigo-600 items-center justify-center">
+                      <FontAwesomeIcon icon={faWrench} size={80} color="white" />
+                    </View>
+                  )}
+                  
+                  <TouchableOpacity 
+                    onPress={() => setModalVisible(false)}
+                    className="absolute top-4 right-4 bg-white/90 w-10 h-10 rounded-full items-center justify-center shadow-lg"
+                  >
+                    <FontAwesomeIcon icon={faTimes} size={20} color="#1f2937" />
+                  </TouchableOpacity>
+
+                  <View className="absolute bottom-4 left-4 bg-white/95 backdrop-blur px-4 py-2 rounded-full">
+                    <View className="flex-row items-center">
+                      <FontAwesomeIcon icon={faStar} size={14} color="#fbbf24" />
+                      <Text className="text-gray-900 font-bold ml-1">
+                        {selectedMechanic.rating || '4.5'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Details */}
+                <View className="p-6">
+                  <Text className="text-3xl font-bold text-gray-900 mb-2">
+                    {selectedMechanic.mechanicname}
+                  </Text>
+                  
+                  <Text className="text-gray-600 text-base mb-4">
+                    {selectedMechanic.specialization || 'Professional Auto Repair Services'}
+                  </Text>
+
+                  {/* Info Cards */}
+                  <View className="flex-row gap-3 mb-6">
+                    <View className="flex-1 bg-blue-50 p-4 rounded-2xl">
+                      <FontAwesomeIcon icon={faMapMarkerAlt} size={20} color="#3b82f6" />
+                      <Text className="text-gray-900 font-semibold mt-2">2.3 km</Text>
+                      <Text className="text-gray-500 text-xs">Distance</Text>
+                    </View>
+                    
+                    <View className="flex-1 bg-green-50 p-4 rounded-2xl">
+                      <FontAwesomeIcon icon={faClock} size={20} color="#10b981" />
+                      <Text className="text-gray-900 font-semibold mt-2">Available</Text>
+                      <Text className="text-gray-500 text-xs">Now</Text>
+                    </View>
+                    
+                    <View className="flex-1 bg-purple-50 p-4 rounded-2xl">
+                      <FontAwesomeIcon icon={faCheckCircle} size={20} color="#8b5cf6" />
+                      <Text className="text-gray-900 font-semibold mt-2">Verified</Text>
+                      <Text className="text-gray-500 text-xs">Licensed</Text>
+                    </View>
+                  </View>
+
+                  {/* Contact Info */}
+                  <View className="bg-gray-50 p-4 rounded-2xl mb-6">
+                    <Text className="font-semibold text-gray-900 mb-2">Contact</Text>
+                    <Text className="text-gray-600">{selectedMechanic.mechanic_email}</Text>
+                    <Text className="text-blue-600 font-semibold mt-1">
+                      {selectedMechanic.contact || 'Contact via app'}
+                    </Text>
+                  </View>
+
+                  {/* Action Buttons */}
+                  <View className="flex-row gap-3 mb-6">
+                    <TouchableOpacity 
+                      className="flex-1 bg-blue-500 py-4 rounded-2xl shadow-lg"
+                      onPress={handleBooking}
+                    >
+                      <Text className="text-white font-bold text-center text-base">Book Now</Text>
+                    </TouchableOpacity>
+                    
+                    {selectedMechanic.contact && (
+                      <TouchableOpacity 
+                        className="bg-gray-100 px-6 py-4 rounded-2xl"
+                        onPress={() => {
+                          const { Linking } = require('react-native');
+                          Linking.openURL(`tel:${selectedMechanic.contact}`);
+                        }}
+                      >
+                        <FontAwesomeIcon icon={faPhone} size={20} color="#3b82f6" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       {/* Floating Action Button */}
       <TouchableOpacity
-        onPress={() => router.push("/search")}
+        onPress={() => router.push("/map")}
         style={{ 
           backgroundColor: '#f97316',
           shadowColor: "#f97316",
@@ -307,7 +510,7 @@ const HomeScreen = () => {
         }}
         className="absolute bottom-8 right-6 w-16 h-16 rounded-2xl items-center justify-center"
       >
-        <FontAwesomeIcon icon={faSearch} size={24} color="white" />
+        <FontAwesomeIcon icon={faMapMarkerAlt} size={24} color="white" />
       </TouchableOpacity>
     </SafeAreaView>
   );

@@ -6,7 +6,6 @@ import GlobalProvider from "../context/GlobalProvider";
 import "react-native-url-polyfill/auto";
 import "../global.css";
 
-
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -37,6 +36,7 @@ export default function RootLayout() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="search/[query]" />
+        <Stack.Screen name="booking" options={{ presentation: 'modal' }} />
       </Stack>
     </GlobalProvider>
   );
